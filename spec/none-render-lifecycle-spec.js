@@ -48,18 +48,18 @@ describe("Documentation rendering across None transitions", () => {
     expect(highlighting).not.toHaveBeenCalled();
   });
 
-  it("does not start a deferred panel request after a same-grammar roundtrip", async () => {
-    let release;
-    const gate = new Promise((resolve) => (release = resolve));
-    spyOn(main, "reveal").and.returnValue(gate);
-    const view = main.ensureView();
-    const request = spyOn(view, "request").and.resolveTo();
-    const pending = main.openAtCursor();
-    editor.setGrammar(lumine.grammars.nullGrammar);
-    editor.setGrammar(grammar);
-    release();
-    await pending;
+  it("does not start a request when revealing the panel invalidates its source", async () => {
+    const reveal = main.reveal.bind(main);
+    const showing = spyOn(main, "reveal").and.callFake((...args) => {
+      const shown = reveal(...args);
+      editor.setGrammar(lumine.grammars.nullGrammar);
+      editor.setGrammar(grammar);
+      return shown;
+    });
+    const request = spyOn(main.registry, "request").and.resolveTo(null);
+    await main.openAtCursor();
     expect(request).not.toHaveBeenCalled();
+    showing.and.callThrough();
     await main.openAtCursor();
     expect(request).toHaveBeenCalledTimes(1);
   });

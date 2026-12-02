@@ -27,6 +27,10 @@
   overflow: auto;
   user-select: text;
 }
+.documentation-view-body > .dock-loading {
+  box-sizing: border-box;
+  height: 100%;
+}
 .context-help-content {
   font-family: var(--ui-font-family);
   font-size: var(--prose-font-size);

@@ -95,20 +95,53 @@ describe("documentation panel request lifecycle", () => {
     expect(await main.provideContextHelpPanel().show(snapshot({ value: "   " }))).toBeNull();
   });
 
-  it("lets the latest command win even when dock opening completes out of order", async () => {
-    const openings = [deferred(), deferred()];
-    spyOn(main, "reveal").and.returnValues(openings[0].promise, openings[1].promise);
-    add((_editor, position) => ({ contents: { value: `position ${position.column}` } }));
+  it("reveals the loader immediately and keeps the latest command without taking focus", async () => {
+    const firstHelp = deferred();
+    const secondHelp = deferred();
+    const getHelp = jasmine
+      .createSpy("getHelp")
+      .and.returnValues(firstHelp.promise, secondHelp.promise);
+    add(getHelp);
+    editorView.focus();
+    const focused = document.activeElement;
     editor.setCursorBufferPosition([0, 1]);
     const first = main.openAtCursor({ target: editorView });
+    const view = main.view;
+    expect(lumine.workspace.paneContainerForItem(view).isVisible()).toBeTrue();
+    expect(view.body.querySelector(".dock-loading")).not.toBeNull();
+    expect(document.activeElement).toBe(focused);
+    await conditionPromise(() => getHelp.calls.count() === 1);
     editor.setCursorBufferPosition([0, 8]);
     const second = main.openAtCursor({ target: editorView });
-    openings[1].resolve();
+    await conditionPromise(() => getHelp.calls.count() === 2);
+    secondHelp.resolve({ contents: { value: "latest result" } });
     await second;
-    openings[0].resolve();
+    firstHelp.resolve({ contents: { value: "obsolete result" } });
     await first;
-    expect(main.view.body.textContent).toContain("position 8");
-    expect(main.view.source.position.column).toBe(8);
+    expect(view.body.textContent).toContain("latest result");
+    expect(view.body.querySelector(".dock-loading")).toBeNull();
+    expect(view.source.position.column).toBe(8);
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("keeps the accepted documentation on screen while the same symbol refreshes", async () => {
+    const pending = deferred();
+    add(
+      jasmine
+        .createSpy("getHelp")
+        .and.returnValues({ contents: { value: "Accepted documentation" } }, pending.promise),
+    );
+    editor.setCursorBufferPosition([0, 1]);
+    await main.openAtCursor({ target: editorView });
+    const view = main.view;
+    const accepted = view.rendered.element;
+    const refreshing = view.refresh();
+    expect(view.element.getAttribute("aria-busy")).toBe("true");
+    expect(view.body.contains(accepted)).toBeTrue();
+    expect(view.body.querySelector(".dock-loading")).toBeNull();
+    pending.resolve({ contents: { value: "Refreshed documentation" } });
+    await refreshing;
+    expect(view.body.textContent).toContain("Refreshed documentation");
   });
 
   it("clears the busy state when a snapshot supersedes a pending fetch", async () => {
