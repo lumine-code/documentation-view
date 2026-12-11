@@ -231,8 +231,9 @@ describe("context-help registry", () => {
       { signal: controller.signal },
     );
     controller.abort();
-    pending.resolve({ element: document.createElement("div"), dispose: cleanup });
     expect(await render).toBeNull();
+    pending.resolve({ element: document.createElement("div"), dispose: cleanup });
+    await conditionPromise(() => cleanup.calls.any());
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 });
