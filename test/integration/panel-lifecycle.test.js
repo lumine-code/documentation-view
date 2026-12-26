@@ -102,10 +102,7 @@ describe("documentation panel request lifecycle", () => {
     const firstHelp = deferred();
     const secondHelp = deferred();
     const getHelp = t.mock.fn(
-      (
-        (values) => () =>
-          values.shift()
-      )([firstHelp.promise, secondHelp.promise]),
+      globalThis.mockResult.sequence([firstHelp.promise, secondHelp.promise]),
     );
     add(getHelp);
     editorView.focus();
@@ -134,10 +131,10 @@ describe("documentation panel request lifecycle", () => {
     const pending = deferred();
     add(
       t.mock.fn(
-        (
-          (values) => () =>
-            values.shift()
-        )([{ contents: { value: "Accepted documentation" } }, pending.promise]),
+        globalThis.mockResult.sequence([
+          { contents: { value: "Accepted documentation" } },
+          pending.promise,
+        ]),
       ),
     );
     editor.setCursorBufferPosition([0, 1]);
