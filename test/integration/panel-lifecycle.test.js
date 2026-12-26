@@ -150,6 +150,73 @@ describe("documentation panel request lifecycle", () => {
     assert.ok(view.body.textContent.includes("Refreshed documentation"));
   });
 
+  it("keeps the old answer inert until the next document is ready to replace it", async (t) => {
+    const pending = deferred();
+    const dispose = t.mock.fn();
+    const button = document.createElement("button");
+    button.textContent = "First document";
+    const view = main.ensureView();
+    await view.showResult(snapshot({ render: () => ({ element: button, dispose }) }));
+    await main.reveal(view);
+    const accepted = view.rendered.element;
+    const previousLabel = view.sourceLabel.textContent;
+    const other = await lumine.workspace.open();
+    other.setText("replacement");
+    const mutations = [];
+    const observer = new MutationObserver((changes) => mutations.push(...changes));
+    observer.observe(view.body, { childList: true });
+    try {
+      const showing = view.showResult({
+        editor: other,
+        position: [0, 3],
+        contents: { render: () => pending.promise },
+      });
+      assert.equal(view.body.firstChild, accepted);
+      assert.equal(view.sourceLabel.textContent, previousLabel);
+      assert.equal(accepted.inert, true);
+      assert.equal(view.refreshButton.disabled, true);
+      assert.equal(lumine.commands.canDispatch(view.element, "documentation-view:refresh"), false);
+      await view.refresh();
+      assert.equal(view.body.firstChild, accepted);
+      assert.equal(dispose.mock.callCount(), 0);
+
+      const replacement = document.createElement("div");
+      replacement.textContent = "Second document";
+      pending.resolve(replacement);
+      assert.equal(await showing, true);
+      mutations.push(...observer.takeRecords());
+      assert.equal(mutations.length, 1);
+      assert.equal(mutations[0].removedNodes[0], accepted);
+      assert.equal(mutations[0].addedNodes[0], view.rendered.element);
+      assert.equal(view.body.textContent, "Second document");
+      assert.equal(view.source.editor, other);
+      assert.equal(view.refreshButton.disabled, false);
+      assert.equal(dispose.mock.callCount(), 1);
+    } finally {
+      observer.disconnect();
+      other.destroy();
+    }
+  });
+
+  it("restores the same accepted node when an edit cancels a stale-source refresh", async () => {
+    const pending = deferred();
+    add(() => pending.promise);
+    const view = main.ensureView();
+    await view.showResult(snapshot({ kind: "plaintext", value: "Retained" }));
+    const accepted = view.rendered.element;
+    editor.insertText("first edit");
+    const refreshing = view.refresh();
+    assert.equal(view.body.firstChild, accepted);
+    assert.equal(accepted.inert, true);
+    editor.insertText("later edit");
+    await refreshing;
+    pending.resolve(null);
+    assert.equal(view.body.firstChild, accepted);
+    assert.equal(accepted.inert, false);
+    assert.equal(view.refreshButton.disabled, false);
+    assert.equal(view.element.hasAttribute("aria-busy"), false);
+  });
+
   it("clears the busy state when a snapshot supersedes a pending fetch", async () => {
     const pending = deferred();
     add(() => pending.promise);
