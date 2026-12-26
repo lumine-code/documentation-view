@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const { CompositeDisposable } = require("lumine");
 
 function deferred() {
@@ -45,20 +48,20 @@ describe("context-help provider lifecycle", () => {
     return customEditor;
   }
 
-  it("never asks wildcard providers to read None and resumes after grammar selection", async () => {
+  it("never asks wildcard providers to read None and resumes after grammar selection", async (t) => {
     const grammar = editor.getGrammar();
-    const help = jasmine.createSpy("context help").and.callFake((source) => ({
+    const help = t.mock.fn((source) => ({
       contents: { value: source.getText() },
     }));
     add({ getHelp: help });
     editor.setGrammar(lumine.grammars.nullGrammar);
-    const read = spyOn(editor, "getText").and.callThrough();
-    expect(await registry.request(editor, [0, 1])).toBeNull();
-    expect(help).not.toHaveBeenCalled();
-    expect(read).not.toHaveBeenCalled();
+    const read = t.mock.method(editor, "getText");
+    assert.equal(await registry.request(editor, [0, 1]), null);
+    assert.equal(help.mock.callCount(), 0);
+    assert.equal(read.mock.callCount(), 0);
     editor.setGrammar(grammar);
-    expect((await registry.request(editor, [0, 1])).contents[0].value).toBe("word other");
-    expect(help).toHaveBeenCalledTimes(1);
+    assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "word other");
+    assert.equal(help.mock.callCount(), 1);
   });
 
   it("excludes an old reply when the same provider object is registered again", async () => {
@@ -69,22 +72,24 @@ describe("context-help provider lifecycle", () => {
     originalEdge.dispose();
     add(provider);
     pending.resolve({ contents: { value: "old registration" } });
-    expect(await request).toBeNull();
-    expect((await registry.request(editor, [0, 1])).contents[0].value).toBe("old registration");
+    assert.equal(await request, null);
+    assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "old registration");
   });
 
-  it("does not call a provider removed while an earlier provider is pending", async () => {
+  it("does not call a provider removed while an earlier provider is pending", async (t) => {
     const pending = deferred();
     add({ priority: 1, getHelp: () => pending.promise });
-    const removed = jasmine
-      .createSpy("removed getHelp")
-      .and.returnValue({ contents: { value: "removed" } });
+    const mockResult = { contents: { value: "removed" } };
+    const removed = t.mock.fn(() => mockResult);
     const removedEdge = add({ getHelp: removed });
     const request = registry.request(editor, [0, 1]);
     removedEdge.dispose();
     pending.resolve({ contents: { value: "remaining" } });
-    expect((await request).contents.map((content) => content.value)).toEqual(["remaining"]);
-    expect(removed).not.toHaveBeenCalled();
+    assert.deepEqual(
+      (await request).contents.map((content) => content.value),
+      ["remaining"],
+    );
+    assert.equal(removed.mock.callCount(), 0);
   });
 
   it("drops an earlier answer whose provider disappears before aggregation finishes", async () => {
@@ -104,7 +109,10 @@ describe("context-help provider lifecycle", () => {
     await started.promise;
     earlyEdge.dispose();
     pending.resolve({ contents: { value: "later" } });
-    expect((await request).contents.map((content) => content.value)).toEqual(["later"]);
+    assert.deepEqual(
+      (await request).contents.map((content) => content.value),
+      ["later"],
+    );
   });
 
   it("settles an aborted request even when the provider ignores its signal", async () => {
@@ -117,15 +125,15 @@ describe("context-help provider lifecycle", () => {
       timer = setTimeout(() => resolve("request did not settle"), 100);
     });
     try {
-      expect(await Promise.race([request, deadline])).toBeNull();
+      assert.equal(await Promise.race([request, deadline]), null);
     } finally {
       clearTimeout(timer);
     }
   });
 
-  it("isolates a provider whose range cannot be normalized", async () => {
+  it("isolates a provider whose range cannot be normalized", async (t) => {
     const error = new Error("malformed range");
-    spyOn(console, "error");
+    t.mock.method(console, "error", () => {});
     add({
       priority: 1,
       getHelp: () => ({
@@ -139,14 +147,14 @@ describe("context-help provider lifecycle", () => {
       }),
     });
     add({ getHelp: () => ({ contents: { value: "valid" } }) });
-    expect((await registry.request(editor, [0, 1])).contents[0].value).toBe("valid");
-    expect(console.error).toHaveBeenCalledWith(error);
+    assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "valid");
+    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
   });
 
-  it("isolates a throwing grammar-scope getter without invoking that provider", async () => {
+  it("isolates a throwing grammar-scope getter without invoking that provider", async (t) => {
     const error = new Error("scope lookup failed");
-    const getHelp = jasmine.createSpy("unavailable getHelp");
-    spyOn(console, "error");
+    const getHelp = t.mock.fn();
+    t.mock.method(console, "error", () => {});
     add({
       get grammarScopes() {
         throw error;
@@ -154,9 +162,9 @@ describe("context-help provider lifecycle", () => {
       getHelp,
     });
     add({ getHelp: () => ({ contents: { value: "valid" } }) });
-    expect((await registry.request(editor, [0, 1])).contents[0].value).toBe("valid");
-    expect(getHelp).not.toHaveBeenCalled();
-    expect(console.error).toHaveBeenCalledWith(error);
+    assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "valid");
+    assert.equal(getHelp.mock.callCount(), 0);
+    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
   });
 
   it("destroys an editor returned as the custom content root", async () => {
@@ -165,16 +173,16 @@ describe("context-help provider lifecycle", () => {
       contents: [{ render: () => lumine.views.getView(customEditor) }],
     });
     disposables.add(rendered);
-    expect(customEditor.isDestroyed()).toBe(false);
+    assert.equal(customEditor.isDestroyed(), false);
     rendered.dispose();
-    expect(customEditor.isDestroyed()).toBe(true);
+    assert.equal(customEditor.isDestroyed(), true);
   });
 
-  it("continues custom and editor cleanup after a provider disposer throws", async () => {
+  it("continues custom and editor cleanup after a provider disposer throws", async (t) => {
     const customEditor = buildCustomEditor();
-    const cleanup = jasmine.createSpy("remaining cleanup");
+    const cleanup = t.mock.fn();
     const error = new Error("provider cleanup failed");
-    spyOn(console, "error");
+    t.mock.method(console, "error", () => {});
     const rendered = await registry.render({
       contents: [
         {
@@ -192,10 +200,10 @@ describe("context-help provider lifecycle", () => {
     });
     disposables.add(rendered);
     rendered.dispose();
-    expect(customEditor.isDestroyed()).toBe(true);
-    expect(cleanup).toHaveBeenCalledTimes(1);
-    expect(console.error).toHaveBeenCalledWith(error);
+    assert.equal(customEditor.isDestroyed(), true);
+    assert.equal(cleanup.mock.callCount(), 1);
+    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
     rendered.dispose();
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    assert.equal(cleanup.mock.callCount(), 1);
   });
 });

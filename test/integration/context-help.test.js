@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
 const deferred = () => {
@@ -57,8 +59,11 @@ describe("context-help registry", () => {
       },
     });
     const result = await service.request(editor, [0, 2]);
-    expect(result.contents.map((contents) => contents.value)).toEqual(["warning", "docs"]);
-    expect(result.range.serialize()).toEqual([
+    assert.deepEqual(
+      result.contents.map((contents) => contents.value),
+      ["warning", "docs"],
+    );
+    assert.deepEqual(result.range.serialize(), [
       [0, 1],
       [0, 3],
     ]);
@@ -72,21 +77,20 @@ describe("context-help registry", () => {
       },
       getHelp: () => ({ contents: { value: "dynamic" } }),
     });
-    expect(await service.request(editor, [0, 1])).toBeNull();
+    assert.equal(await service.request(editor, [0, 1]), null);
     scopes = [editor.getGrammar().scopeName];
-    expect((await service.request(editor, [0, 1])).contents[0].value).toBe("dynamic");
+    assert.equal((await service.request(editor, [0, 1])).contents[0].value, "dynamic");
   });
 
-  it("asks row providers only for gutter help", async () => {
-    const text = jasmine.createSpy("getHelp");
-    const row = jasmine
-      .createSpy("getGutterHelp")
-      .and.returnValue({ contents: { value: "row help" } });
+  it("asks row providers only for gutter help", async (t) => {
+    const text = t.mock.fn();
+    const mockResult = { contents: { value: "row help" } };
+    const row = t.mock.fn(() => mockResult);
     add({ getHelp: text, getGutterHelp: row });
     const result = await service.request(editor, [0, 2], { gutter: true });
-    expect(text).not.toHaveBeenCalled();
-    expect(row.calls.mostRecent().args[1]).toBe(0);
-    expect(result.range.serialize()).toEqual([
+    assert.equal(text.mock.callCount(), 0);
+    assert.ok(row.mock.calls.at(-1).arguments[1] === 0);
+    assert.deepEqual(result.range.serialize(), [
       [0, 0],
       [0, 10],
     ]);
@@ -103,13 +107,14 @@ describe("context-help registry", () => {
       }),
     });
     add({ getHelp: () => ({ contents: { value: "valid" } }) });
-    expect(
+    assert.deepEqual(
       (await service.request(editor, [0, 1])).contents.map((contents) => contents.value),
-    ).toEqual(["valid"]);
+      ["valid"],
+    );
   });
 
-  it("isolates a failing provider", async () => {
-    spyOn(console, "error");
+  it("isolates a failing provider", async (t) => {
+    t.mock.method(console, "error", () => {});
     add({
       priority: 2,
       getHelp: () => {
@@ -117,8 +122,8 @@ describe("context-help registry", () => {
       },
     });
     add({ getHelp: () => ({ contents: { value: "remaining" } }) });
-    expect((await service.request(editor, [0, 1])).contents[0].value).toBe("remaining");
-    expect(console.error).toHaveBeenCalled();
+    assert.equal((await service.request(editor, [0, 1])).contents[0].value, "remaining");
+    assert.ok(console.error.mock.callCount() > 0);
   });
 
   it("drops a provider that disappears while its answer is pending", async () => {
@@ -127,7 +132,7 @@ describe("context-help registry", () => {
     const request = service.request(editor, [0, 1]);
     edge.dispose();
     pending.resolve({ contents: { value: "removed" } });
-    expect(await request).toBeNull();
+    assert.equal(await request, null);
   });
 
   it("keeps two consumers' cancellation independent", async () => {
@@ -147,10 +152,10 @@ describe("context-help registry", () => {
     controller.abort();
     pending[0].resolve({ contents: { value: "old" } });
     pending[1].resolve({ contents: { value: "panel" } });
-    expect(await tooltip).toBeNull();
-    expect((await panel).contents[0].value).toBe("panel");
-    expect(signals[0].aborted).toBe(true);
-    expect(signals[1].aborted).toBe(false);
+    assert.equal(await tooltip, null);
+    assert.equal((await panel).contents[0].value, "panel");
+    assert.equal(signals[0].aborted, true);
+    assert.equal(signals[1].aborted, false);
   });
 
   it("invalidates pending answers when source text changes", async () => {
@@ -159,7 +164,7 @@ describe("context-help registry", () => {
     const request = service.request(editor, [0, 1]);
     editor.insertText("changed");
     pending.resolve({ contents: { value: "old text" } });
-    expect(await request).toBeNull();
+    assert.equal(await request, null);
   });
 
   it("invalidates the old facade after package deactivation and reactivation", async () => {
@@ -170,14 +175,14 @@ describe("context-help registry", () => {
     await lumine.packages.activatePackage("documentation-view");
     main = lumine.packages.getActivePackage("documentation-view").mainModule;
     pending.resolve({ contents: { value: "discarded generation" } });
-    expect(await request).toBeNull();
-    expect(await service.request(editor, [0, 1])).toBeNull();
-    expect(await service.render({ contents: [{ value: "old facade" }] })).toBeNull();
+    assert.equal(await request, null);
+    assert.equal(await service.request(editor, [0, 1]), null);
+    assert.equal(await service.render({ contents: [{ value: "old facade" }] }), null);
   });
 
-  it("renders independent interactive sections from one result", async () => {
+  it("renders independent interactive sections from one result", async (t) => {
     let clicks = 0;
-    const cleanup = jasmine.createSpy("dispose");
+    const cleanup = t.mock.fn();
     const render = () => {
       const element = document.createElement("button");
       element.textContent = "interactive";
@@ -190,13 +195,13 @@ describe("context-help registry", () => {
     const second = await service.render(result);
     first.element.querySelector("button").click();
     second.element.querySelector("button").click();
-    expect(clicks).toBe(2);
-    expect(first.element).not.toBe(second.element);
+    assert.equal(clicks, 2);
+    assert.notEqual(first.element, second.element);
     first.dispose();
     first.dispose();
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    assert.equal(cleanup.mock.callCount(), 1);
     second.dispose();
-    expect(cleanup).toHaveBeenCalledTimes(2);
+    assert.equal(cleanup.mock.callCount(), 2);
   });
 
   it("renders plaintext literally and neutralizes raw HTML in markdown", async () => {
@@ -206,34 +211,36 @@ describe("context-help registry", () => {
         { value: "<script>untrusted()</script>\n\n**markdown**" },
       ],
     });
-    expect(rendered.element.querySelector(".context-help-plaintext").textContent).toContain(
-      "<b>literal</b>",
+    assert.ok(
+      rendered.element
+        .querySelector(".context-help-plaintext")
+        .textContent.includes("<b>literal</b>"),
     );
-    expect(rendered.element.querySelector("script")).toBeNull();
-    expect(rendered.element.querySelector("strong").textContent).toBe("markdown");
+    assert.equal(rendered.element.querySelector("script"), null);
+    assert.equal(rendered.element.querySelector("strong").textContent, "markdown");
     rendered.dispose();
   });
 
   it("destroys fenced-code editors on disposal", async () => {
     const rendered = await service.render({ contents: [{ value: "```text\nexample\n```" }] });
     const model = rendered.element.querySelector("lumine-text-editor").getModel();
-    expect(model.isDestroyed()).toBe(false);
+    assert.equal(model.isDestroyed(), false);
     rendered.dispose();
-    expect(model.isDestroyed()).toBe(true);
+    assert.equal(model.isDestroyed(), true);
   });
 
-  it("cleans a custom rendering that finishes after cancellation", async () => {
+  it("cleans a custom rendering that finishes after cancellation", async (t) => {
     const pending = deferred();
-    const cleanup = jasmine.createSpy("dispose");
+    const cleanup = t.mock.fn();
     const controller = new AbortController();
     const render = service.render(
       { contents: [{ render: () => pending.promise }] },
       { signal: controller.signal },
     );
     controller.abort();
-    expect(await render).toBeNull();
+    assert.equal(await render, null);
     pending.resolve({ element: document.createElement("div"), dispose: cleanup });
-    await conditionPromise(() => cleanup.calls.any());
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    await conditionPromise(() => cleanup.mock.callCount() > 0);
+    assert.equal(cleanup.mock.callCount(), 1);
   });
 });

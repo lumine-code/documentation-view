@@ -1,7 +1,8 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("context-help code-block rendering", () => {
   let service, items;
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("language-typescript");
     await lumine.packages.activatePackage("language-javascript");
     await lumine.packages.activatePackage("documentation-view");
@@ -19,8 +20,8 @@ describe("context-help code-block rendering", () => {
     items.push(item);
     return item.element;
   }
-  it("passes each fence's own language and grammar to the provider and preserves prose", async () => {
-    const callback = jasmine.createSpy("renderCodeBlock").and.callFake(async ({ text }) => {
+  it("passes each fence's own language and grammar to the provider and preserves prose", async (t) => {
+    const callback = t.mock.fn(async ({ text }) => {
       if (text === "const x = 1;") return null;
       const pre = document.createElement("pre");
       pre.textContent = text;
@@ -31,33 +32,39 @@ describe("context-help code-block rendering", () => {
       `\`\`\`ts\n${signature}\n\`\`\`\n\nDocumentation.\n\n\`\`\`js\nconst x = 1;\n\`\`\``,
       callback,
     );
-    expect(callback.calls.allArgs()).toEqual([
-      [{ text: signature, language: "ts", scopeName: "source.ts" }],
-      [{ text: "const x = 1;", language: "js", scopeName: "source.js" }],
-    ]);
-    expect(item.querySelector("pre").textContent).toBe(signature);
-    expect(item.textContent).toContain("Documentation.");
-    expect(item.querySelector("lumine-text-editor").getModel().getGrammar().scopeName).toBe(
+    assert.deepEqual(
+      callback.mock.calls.map((call) => call.arguments),
+      [
+        [{ text: signature, language: "ts", scopeName: "source.ts" }],
+        [{ text: "const x = 1;", language: "js", scopeName: "source.js" }],
+      ],
+    );
+    assert.equal(item.querySelector("pre").textContent, signature);
+    assert.ok(item.textContent.includes("Documentation."));
+    assert.equal(
+      item.querySelector("lumine-text-editor").getModel().getGrammar().scopeName,
       "source.js",
     );
   });
-  it("falls back to the declared grammar when a provider renderer fails", async () => {
-    const callback = jasmine.createSpy("renderCodeBlock").and.rejectWith(new Error("failed"));
+  it("falls back to the declared grammar when a provider renderer fails", async (t) => {
+    const mockFailure = new Error("failed");
+    const callback = t.mock.fn(() => Promise.reject(mockFailure));
     const source = "const x: number = 1;";
     const item = await render(`\`\`\`typescript\n${source}\n\`\`\`\n\nDocumentation.`, callback);
     const editor = item.querySelector("lumine-text-editor").getModel();
-    expect(editor.getGrammar().scopeName).toBe("source.ts");
-    expect(editor.getText()).toBe(source);
-    expect(item.textContent).toContain("Documentation.");
+    assert.equal(editor.getGrammar().scopeName, "source.ts");
+    assert.equal(editor.getText(), source);
+    assert.ok(item.textContent.includes("Documentation."));
   });
-  it("does not interpret plain text or require a custom renderer", async () => {
-    const callback = jasmine.createSpy("renderCodeBlock");
+  it("does not interpret plain text or require a custom renderer", async (t) => {
+    const callback = t.mock.fn();
     const source = "```ts\nconst x: number = 1;\n```";
     const plain = await render(source, callback, "plaintext");
-    expect(plain.textContent).toContain(source);
-    expect(callback).not.toHaveBeenCalled();
+    assert.ok(plain.textContent.includes(source));
+    assert.equal(callback.mock.callCount(), 0);
     const normal = await render(source);
-    expect(normal.querySelector("lumine-text-editor").getModel().getGrammar().scopeName).toBe(
+    assert.equal(
+      normal.querySelector("lumine-text-editor").getModel().getGrammar().scopeName,
       "source.ts",
     );
   });

@@ -1,27 +1,29 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
-const packageRoot = path.join(__dirname, "..");
+const packageRoot = path.join(__dirname, "..", "..");
 
 describe("documentation-view menu commands in captured presentation contexts", () => {
   let main, first, second, firstPane, notebook, lease, captured;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     const textGrammarPackage = await lumine.packages.activatePackage("language-text");
     await textGrammarPackage.resourceLoadPromise;
-    jasmine.useRealClock();
+
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      if (!jasmine.isSpy(lumine.shell[method])) spyOn(lumine.shell, method).and.resolveTo();
-    if (!jasmine.isSpy(lumine.application.openWindow))
-      spyOn(lumine.application, "openWindow").and.resolveTo();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+      if (!(typeof lumine.shell[method]?.mock?.callCount === "function"))
+        t.mock.method(lumine.shell, method, async () => {});
+    if (!(typeof lumine.application.openWindow?.mock?.callCount === "function"))
+      t.mock.method(lumine.application, "openWindow", async () => {});
+    globalThis.attachToDOM(lumine.workspace.getElement());
     first = await lumine.workspace.open();
     firstPane = lumine.workspace.paneForItem(first);
     second = lumine.workspace.buildTextEditor();
     main = (await lumine.packages.activatePackage(packageRoot)).mainModule;
-    captured = jasmine
-      .createSpy("request captured documentation")
-      .and.returnValue({ contents: { value: "Captured docs" } });
+    const result = { contents: { value: "Captured docs" } };
+    captured = t.mock.fn(() => result);
     lease = main.consumeContextHelp({ getHelp: captured });
-    spyOn(main, "reveal").and.resolveTo();
+    t.mock.method(main, "reveal", async () => {});
   });
 
   afterEach(async () => {
@@ -36,18 +38,18 @@ describe("documentation-view menu commands in captured presentation contexts", (
 
   it("offers symbol help on a document editor while panel toggles remain global", async () => {
     const workspace = lumine.workspace.getElement();
-    expect(lumine.commands.canDispatch(workspace, "documentation-view:toggle")).toBe(true);
-    expect(lumine.commands.canDispatch(workspace, "documentation-view:open")).toBe(false);
-    expect(lumine.commands.canDispatch(first.getElement(), "documentation-view:open")).toBe(true);
+    assert.equal(lumine.commands.canDispatch(workspace, "documentation-view:toggle"), true);
+    assert.equal(lumine.commands.canDispatch(workspace, "documentation-view:open"), false);
+    assert.equal(lumine.commands.canDispatch(first.getElement(), "documentation-view:open"), true);
     const mini = lumine.workspace.buildTextEditor({ mini: true });
     workspace.appendChild(mini.getElement());
-    expect(lumine.commands.canDispatch(mini.getElement(), "documentation-view:open")).toBe(false);
+    assert.equal(lumine.commands.canDispatch(mini.getElement(), "documentation-view:open"), false);
     mini.destroy();
 
     await lumine.commands.dispatch(first.getElement(), "documentation-view:open");
 
-    expect(captured).toHaveBeenCalledTimes(1);
-    expect(captured.calls.argsFor(0)[0]).toBe(first);
+    assert.equal(captured.mock.callCount(), 1);
+    assert.equal(captured.mock.calls[0].arguments[0], first);
   });
 
   it("does not redirect a window control to the document in that window", async () => {
@@ -57,12 +59,12 @@ describe("documentation-view menu commands in captured presentation contexts", (
     firstPane.activateItem(first);
     const button = extra.getDocument().createElement("button");
     extra.getElement().appendChild(button);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "documentation-view:open");
 
-    expect(lumine.commands.canDispatch(button, "documentation-view:open")).toBe(false);
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(button, "documentation-view:open"), false);
+    assert.equal(captured.mock.callCount(), 0);
   });
 
   it("does not redirect a notebook control to its active cell editor", async () => {
@@ -79,14 +81,14 @@ describe("documentation-view menu commands in captured presentation contexts", (
     firstPane.activate();
     firstPane.activateItem(first);
     const context = lumine.workspace.resolveCommandContext(button);
-    expect(context.editor).toBeUndefined();
-    expect(context.embeddedEditor).toBe(second);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(context.editor, undefined);
+    assert.equal(context.embeddedEditor, second);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "documentation-view:open");
 
-    expect(lumine.commands.canDispatch(button, "documentation-view:open")).toBe(false);
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(button, "documentation-view:open"), false);
+    assert.equal(captured.mock.callCount(), 0);
   });
 
   it("does not select a shared main editor when the invoking presentation has no document", async () => {
@@ -95,10 +97,10 @@ describe("documentation-view menu commands in captured presentation contexts", (
     firstPane.activateItem(first);
     const button = extra.getDocument().createElement("button");
     extra.getElement().appendChild(button);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "documentation-view:open");
 
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(captured.mock.callCount(), 0);
   });
 });

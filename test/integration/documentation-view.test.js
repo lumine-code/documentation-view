@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
 describe("documentation-view", () => {
@@ -5,7 +7,7 @@ describe("documentation-view", () => {
   beforeEach(async () => {
     const textGrammarPackage = await lumine.packages.activatePackage("language-text");
     await textGrammarPackage.resourceLoadPromise;
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("documentation-view");
     main = lumine.packages.getActivePackage("documentation-view").mainModule;
     editor = await lumine.workspace.open();
@@ -25,22 +27,22 @@ describe("documentation-view", () => {
   }
 
   it("creates no panel until requested and opens help without stealing focus", async () => {
-    expect(main.view).toBeNull();
+    assert.equal(main.view, null);
     add(() => ({ contents: { value: "**first docs**" } }));
     await main.openAtCursor({ target: editorView });
-    expect(main.view.body.textContent).toContain("first docs");
-    expect(lumine.workspace.paneContainerForItem(main.view).getLocation()).toBe("right");
-    expect(editorView.hasFocus()).toBe(true);
+    assert.ok(main.view.body.textContent.includes("first docs"));
+    assert.equal(lumine.workspace.paneContainerForItem(main.view).getLocation(), "right");
+    assert.equal(editorView.hasFocus(), true);
   });
 
-  it("scrolls readonly help without treating refreshes or toolbar controls as navigation", async () => {
+  it("scrolls readonly help without treating refreshes or toolbar controls as navigation", async (t) => {
     add(() => ({ contents: { value: "Keyboard-readable documentation" } }));
     await main.openAtCursor({ target: editorView });
     const view = main.view;
     const body = view.body;
-    const reveal = spyOn(lumine.scrollbars, "reveal");
+    const reveal = t.mock.method(lumine.scrollbars, "reveal", () => {});
     await view.refresh();
-    expect(reveal).not.toHaveBeenCalled();
+    assert.equal(reveal.mock.callCount(), 0);
     const filler = document.createElement("div");
     filler.style.minHeight = "1200px";
     body.append(filler);
@@ -52,12 +54,15 @@ describe("documentation-view", () => {
     const key = new KeyboardEvent("keydown", { key: "ArrowDown", cancelable: true });
     Object.defineProperty(key, "target", { value: body });
     lumine.keymaps.handleKeyboardEvent(key);
-    expect(key.defaultPrevented).toBeTrue();
-    expect(body.scrollTop).toBeGreaterThan(0);
-    expect(reveal).toHaveBeenCalledOnceWith(body);
-    expect(lumine.commands.canDispatch(view.refreshButton, "core:move-down")).toBeFalse();
+    assert.equal(key.defaultPrevented, true);
+    assert.ok(body.scrollTop > 0);
+    assert.deepEqual(
+      reveal.mock.calls.map((call) => call.arguments),
+      [[body]],
+    );
+    assert.equal(lumine.commands.canDispatch(view.refreshButton, "core:move-down"), false);
     await lumine.commands.dispatch(view.refreshButton, "core:move-down");
-    expect(reveal).toHaveBeenCalledTimes(1);
+    assert.equal(reveal.mock.callCount(), 1);
   });
 
   it("releases its help-body navigation binding on close", async () => {
@@ -65,38 +70,37 @@ describe("documentation-view", () => {
     await main.openAtCursor({ target: editorView });
     const view = main.view;
     const body = view.body;
-    expect(lumine.scrollbars.navigationBindings.has(body)).toBeTrue();
+    assert.equal(lumine.scrollbars.navigationBindings.has(body), true);
     await lumine.workspace.paneForItem(view).destroyItem(view, true);
-    expect(lumine.scrollbars.navigationBindings.has(body)).toBeFalse();
+    assert.equal(lumine.scrollbars.navigationBindings.has(body), false);
   });
 
   it("shows the shared empty body before help and after clearing without replacing its toolbar", async () => {
     const view = main.ensureView();
     const header = view.header;
-    expect(view.body.classList.contains("panel-empty-state")).toBeTrue();
-    expect(view.body.querySelector("background-tips .background-message")).not.toBeNull();
+    assert.equal(view.body.classList.contains("panel-empty-state"), true);
+    assert.notEqual(view.body.querySelector("background-tips .background-message"), null);
     add(() => ({ contents: { value: "Selected documentation" } }));
     await main.openAtCursor({ target: editorView });
-    expect(view.body.classList.contains("panel-empty-state")).toBeFalse();
-    expect(view.body.textContent).toContain("Selected documentation");
+    assert.equal(view.body.classList.contains("panel-empty-state"), false);
+    assert.ok(view.body.textContent.includes("Selected documentation"));
     view.clear();
-    expect(view.header).toBe(header);
-    expect(view.clearButton.isConnected).toBeTrue();
-    expect(view.body.classList.contains("panel-empty-state")).toBeTrue();
-    expect(view.body.querySelector("background-tips .background-message")).not.toBeNull();
-    expect(view.body.textContent).not.toContain("Selected documentation");
+    assert.equal(view.header, header);
+    assert.equal(view.clearButton.isConnected, true);
+    assert.equal(view.body.classList.contains("panel-empty-state"), true);
+    assert.notEqual(view.body.querySelector("background-tips .background-message"), null);
+    assert.ok(!view.body.textContent.includes("Selected documentation"));
   });
 
-  it("retains help when the cursor and active file change", async () => {
-    const getHelp = jasmine
-      .createSpy("getHelp")
-      .and.returnValue({ contents: { value: "retained" } });
+  it("retains help when the cursor and active file change", async (t) => {
+    const mockResult = { contents: { value: "retained" } };
+    const getHelp = t.mock.fn(() => mockResult);
     add(getHelp);
     await main.openAtCursor({ target: editorView });
     editor.setCursorBufferPosition([0, 8]);
     const other = await lumine.workspace.open();
-    expect(main.view.body.textContent).toContain("retained");
-    expect(getHelp).toHaveBeenCalledTimes(1);
+    assert.ok(main.view.body.textContent.includes("retained"));
+    assert.equal(getHelp.mock.callCount(), 1);
     other.destroy();
   });
 
@@ -109,37 +113,36 @@ describe("documentation-view", () => {
     await main.openAtCursor({ target: editorView });
     editor.setCursorBufferPosition([0, 8]);
     await main.view.refresh();
-    expect(positions).toEqual([1, 1]);
-    expect(main.view.body.textContent).toContain("docs 2");
+    assert.deepEqual(positions, [1, 1]);
+    assert.ok(main.view.body.textContent.includes("docs 2"));
   });
 
-  it("renders the tooltip snapshot without requesting providers again", async () => {
-    const getHelp = jasmine
-      .createSpy("getHelp")
-      .and.returnValue({ contents: { value: "snapshot" } });
+  it("renders the tooltip snapshot without requesting providers again", async (t) => {
+    const mockResult2 = { contents: { value: "snapshot" } };
+    const getHelp = t.mock.fn(() => mockResult2);
     add(getHelp);
     const result = await main.service.request(editor, [0, 8]);
     await main.provideContextHelpPanel().show(result);
-    expect(getHelp).toHaveBeenCalledTimes(1);
-    expect(main.view.body.textContent).toContain("snapshot");
-    expect(main.view.source.position.column).toBe(8);
+    assert.equal(getHelp.mock.callCount(), 1);
+    assert.ok(main.view.body.textContent.includes("snapshot"));
+    assert.equal(main.view.source.position.column, 8);
   });
 
   it("marks source edits while keeping the retained content readable", async () => {
     add(() => ({ contents: { value: "original" } }));
     await main.openAtCursor({ target: editorView });
     editor.insertText("changed");
-    expect(main.view.body.textContent).toContain("original");
-    expect(main.view.sourceLabel.textContent).toContain("source changed");
+    assert.ok(main.view.body.textContent.includes("original"));
+    assert.ok(main.view.sourceLabel.textContent.includes("source changed"));
   });
 
   it("keeps content after source closure and disables refresh", async () => {
     add(() => ({ contents: { value: "retained" } }));
     await main.openAtCursor({ target: editorView });
     editor.destroy();
-    expect(main.view.body.textContent).toContain("retained");
-    expect(main.view.sourceLabel.textContent).toContain("source closed");
-    expect(main.view.refreshButton.disabled).toBe(true);
+    assert.ok(main.view.body.textContent.includes("retained"));
+    assert.ok(main.view.sourceLabel.textContent.includes("source closed"));
+    assert.equal(main.view.refreshButton.disabled, true);
   });
 
   it("shows an explicit empty result instead of keeping unrelated previous help", async () => {
@@ -147,31 +150,30 @@ describe("documentation-view", () => {
     await main.openAtCursor({ target: editorView });
     editor.setCursorBufferPosition([0, 8]);
     await main.openAtCursor({ target: editorView });
-    expect(main.view.body.textContent).toContain("No contextual help");
-    expect(main.view.body.textContent).not.toContain("first");
+    assert.ok(main.view.body.textContent.includes("No contextual help"));
+    assert.ok(!main.view.body.textContent.includes("first"));
   });
 
   it("focuses the panel and returns to its source editor", async () => {
     add(() => ({ contents: { value: "docs" } }));
     await main.openAtCursor({ target: editorView });
     await main.toggleFocus();
-    expect(main.view.element.contains(document.activeElement)).toBe(true);
+    assert.equal(main.view.element.contains(document.activeElement), true);
     await main.toggleFocus();
-    expect(editorView.hasFocus()).toBe(true);
+    assert.equal(editorView.hasFocus(), true);
   });
 
-  it("resolves a registered embedded editor from the dispatch target", async () => {
+  it("resolves a registered embedded editor from the dispatch target", async (t) => {
     const fragment = lumine.workspace.buildTextEditor();
     fragment.setText("embedded");
     const view = lumine.views.getView(fragment);
     const registration = lumine.textEditors.add(fragment, { role: "fragment" });
-    const getHelp = jasmine
-      .createSpy("getHelp")
-      .and.returnValue({ contents: { value: "cell docs" } });
+    const mockResult3 = { contents: { value: "cell docs" } };
+    const getHelp = t.mock.fn(() => mockResult3);
     add(getHelp);
     await main.openAtCursor({ target: view });
-    expect(getHelp.calls.mostRecent().args[0]).toBe(fragment);
-    expect(main.view.body.textContent).toContain("cell docs");
+    assert.equal(getHelp.mock.calls.at(-1).arguments[0], fragment);
+    assert.ok(main.view.body.textContent.includes("cell docs"));
     registration.dispose();
     fragment.destroy();
   });
@@ -188,9 +190,9 @@ describe("documentation-view", () => {
     lumine.workspace.paneForItem(view).destroyItem(view);
     resolve({ contents: { value: "late" } });
     await request;
-    expect(main.view).toBeNull();
-    expect(view.destroyed).toBe(true);
-    expect(main.ensureView()).not.toBe(view);
+    assert.equal(main.view, null);
+    assert.equal(view.destroyed, true);
+    assert.notEqual(main.ensureView(), view);
   });
 
   it("destroys old code editors when replacing or clearing a result", async () => {
@@ -198,17 +200,17 @@ describe("documentation-view", () => {
     await main.openAtCursor({ target: editorView });
     const first = main.view.body.querySelector("lumine-text-editor").getModel();
     await main.openAtCursor({ target: editorView });
-    expect(first.isDestroyed()).toBe(true);
+    assert.equal(first.isDestroyed(), true);
     const second = main.view.body.querySelector("lumine-text-editor").getModel();
     main.view.clear();
-    expect(second.isDestroyed()).toBe(true);
+    assert.equal(second.isDestroyed(), true);
   });
 
   it("restores the dock shell without serializing provider DOM", async () => {
     add(() => ({ contents: { value: "docs" } }));
     await main.openAtCursor({ target: editorView });
     const state = main.view.serialize();
-    expect(state).toEqual({ deserializer: "documentation-view/DocumentationView" });
-    expect(main.deserializeDocumentationView(state)).toBe(main.view);
+    assert.deepEqual(state, { deserializer: "documentation-view/DocumentationView" });
+    assert.equal(main.deserializeDocumentationView(state), main.view);
   });
 });

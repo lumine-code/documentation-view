@@ -1,12 +1,15 @@
+const { beforeEach, describe, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-beforeEach(() => {
+beforeEach((t) => {
   for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-    if (!jasmine.isSpy(lumine.shell[method])) spyOn(lumine.shell, method).and.resolveTo();
-  if (!jasmine.isSpy(lumine.application.openWindow))
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+    if (!(typeof lumine.shell[method]?.mock?.callCount === "function"))
+      t.mock.method(lumine.shell, method, async () => {});
+  if (!(typeof lumine.application.openWindow?.mock?.callCount === "function"))
+    t.mock.method(lumine.application, "openWindow", async () => {});
 });
 
 describe("Documentation source identity", () => {
@@ -14,7 +17,7 @@ describe("Documentation source identity", () => {
   beforeEach(async () => {
     const textGrammarPackage = await lumine.packages.activatePackage("language-text");
     await textGrammarPackage.resourceLoadPromise;
-    jasmine.useRealClock();
+
     if (lumine.packages.isPackageLoaded("documentation-view"))
       await lumine.packages.unloadPackage("documentation-view");
     temporary = fs.realpathSync.native(os.tmpdir());
@@ -23,7 +26,7 @@ describe("Documentation source identity", () => {
     );
     for (const name of ["before.txt", "after.txt"])
       fs.writeFileSync(path.join(scratch, name), "symbol\n");
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     editor = await lumine.workspace.open(path.join(scratch, "before.txt"));
     editor.setCursorBufferPosition([0, 1]);
     main = (await lumine.packages.activatePackage("documentation-view")).mainModule;
@@ -46,7 +49,7 @@ describe("Documentation source identity", () => {
     if (kind === "grammar") {
       await lumine.packages.activatePackage("language-javascript");
       editor.setGrammar(lumine.grammars.grammarForScopeName("source.js"));
-      expect(editor.getGrammar().scopeName).toBe("source.js");
+      assert.equal(editor.getGrammar().scopeName, "source.js");
     }
   }
   function change(kind) {
@@ -72,10 +75,10 @@ describe("Documentation source identity", () => {
       change(kind);
       finish({ contents: { kind: "plaintext", value: "obsolete source answer" } });
       await pending;
-      expect(editor.getText()).toBe(text);
-      expect(editor.getCursorBufferPosition()).toEqual(point);
-      expect(signal.aborted).toBe(true);
-      expect(main.view.body.textContent).not.toContain("obsolete source answer");
+      assert.equal(editor.getText(), text);
+      assert.deepEqual(editor.getCursorBufferPosition(), point);
+      assert.equal(signal.aborted, true);
+      assert.ok(!main.view.body.textContent.includes("obsolete source answer"));
     });
     it(`retains a transferred snapshot but marks its changed ${kind} during rendering`, async () => {
       await prepare(kind);
@@ -97,9 +100,9 @@ describe("Documentation source identity", () => {
       const element = document.createElement("div");
       element.textContent = "retained snapshot";
       finish(element);
-      expect(await transfer).toBe(main.view);
-      expect(main.view.body.textContent).toBe("retained snapshot");
-      expect(main.view.sourceLabel.textContent).toContain("source changed");
+      assert.equal(await transfer, main.view);
+      assert.equal(main.view.body.textContent, "retained snapshot");
+      assert.ok(main.view.sourceLabel.textContent.includes("source changed"));
     });
   }
   it("commits an ordinary pending answer whose source identity stays current", async () => {
@@ -114,7 +117,7 @@ describe("Documentation source identity", () => {
     await conditionPromise(() => typeof finish === "function");
     finish({ contents: { kind: "plaintext", value: "current source answer" } });
     await pending;
-    expect(main.view.body.textContent).toBe("current source answer");
-    expect(main.view.sourceLabel.textContent).not.toContain("source changed");
+    assert.equal(main.view.body.textContent, "current source answer");
+    assert.ok(!main.view.sourceLabel.textContent.includes("source changed"));
   });
 });

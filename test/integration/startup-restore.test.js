@@ -1,10 +1,12 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("documentation-view startup restoration", () => {
   let pack;
 
   beforeEach(async () => {
     const textGrammarPackage = await lumine.packages.activatePackage("language-text");
     await textGrammarPackage.resourceLoadPromise;
-    jasmine.useRealClock();
+
     if (lumine.packages.getLoadedPackage("documentation-view"))
       await lumine.packages.unloadPackage("documentation-view", { serialize: false });
     pack = lumine.packages.loadPackage("documentation-view");
@@ -20,18 +22,18 @@ describe("documentation-view startup restoration", () => {
     const main = pack.mainModule;
     const view = main.deserializeDocumentationView();
     const service = view.service;
-    expect(service).toBeDefined();
+    assert.notEqual(service, undefined);
     await lumine.packages.activatePackage("documentation-view");
-    expect(main.ensureView()).toBe(view);
-    expect(view.service).toBe(main.service);
-    expect(main.service).toBe(service);
+    assert.equal(main.ensureView(), view);
+    assert.equal(view.service, main.service);
+    assert.equal(main.service, service);
     const editor = await lumine.workspace.open();
     const edge = main.consumeContextHelp({
       getHelp: () => ({ contents: { value: "restored panel help" } }),
     });
     try {
       await view.request(editor, [0, 0]);
-      expect(view.body.textContent).toContain("restored panel help");
+      assert.ok(view.body.textContent.includes("restored panel help"));
     } finally {
       edge.dispose();
       editor.destroy();
@@ -41,7 +43,7 @@ describe("documentation-view startup restoration", () => {
   it("destroys a restored panel if startup stops before activation", async () => {
     const view = pack.mainModule.deserializeDocumentationView();
     await pack.deactivate();
-    expect(view.destroyed).toBe(true);
+    assert.equal(view.destroyed, true);
   });
 
   it("retires the restored pane before unload finishes even when pane closure is delayed", async () => {
@@ -61,12 +63,12 @@ describe("documentation-view startup restoration", () => {
       });
     await new Promise((resolve) => setTimeout(resolve, 0));
     try {
-      expect(finished && !view.destroyed).toBe(false);
+      assert.equal(finished && !view.destroyed, false);
       release?.();
       await stopping;
-      expect(view.destroyed).toBe(true);
-      expect(pane.getItems()).not.toContain(view);
-      expect(view.subscriptions.disposed).toBe(true);
+      assert.equal(view.destroyed, true);
+      assert.ok(!pane.getItems().includes(view));
+      assert.equal(view.subscriptions.disposed, true);
     } finally {
       release?.();
       listener.dispose();

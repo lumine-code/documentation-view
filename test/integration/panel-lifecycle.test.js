@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
 function deferred() {
@@ -13,7 +15,7 @@ describe("documentation panel request lifecycle", () => {
   beforeEach(async () => {
     const textGrammarPackage = await lumine.packages.activatePackage("language-text");
     await textGrammarPackage.resourceLoadPromise;
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     await lumine.packages.activatePackage("documentation-view");
     main = lumine.packages.getActivePackage("documentation-view").mainModule;
     editor = await lumine.workspace.open();
@@ -33,48 +35,49 @@ describe("documentation panel request lifecycle", () => {
     return { editor, position: [0, 1], contents: [contents] };
   }
 
-  it("disposes retained rendered content immediately when its source switches to None", async () => {
-    const cleanup = jasmine.createSpy("dispose retained documentation");
+  it("disposes retained rendered content immediately when its source switches to None", async (t) => {
+    const cleanup = t.mock.fn();
     const element = document.createElement("div");
     element.textContent = "Retained documentation";
     const view = main.ensureView();
     await view.showResult(snapshot({ render: () => ({ element, dispose: cleanup }) }));
-    expect(view.body.textContent).toContain("Retained documentation");
+    assert.ok(view.body.textContent.includes("Retained documentation"));
     editor.setGrammar(lumine.grammars.nullGrammar);
-    expect(cleanup).toHaveBeenCalledTimes(1);
-    expect(view.source).toBeNull();
-    expect(view.rendered).toBeNull();
-    expect(view.body.textContent).not.toContain("Retained documentation");
-    expect(view.refreshButton.disabled).toBeTrue();
+    assert.equal(cleanup.mock.callCount(), 1);
+    assert.equal(view.source, null);
+    assert.equal(view.rendered, null);
+    assert.ok(!view.body.textContent.includes("Retained documentation"));
+    assert.equal(view.refreshButton.disabled, true);
   });
 
-  it("discards and disposes a late snapshot render after None is selected", async () => {
+  it("discards and disposes a late snapshot render after None is selected", async (t) => {
     const pending = deferred();
-    const cleanup = jasmine.createSpy("dispose late documentation");
+    const cleanup = t.mock.fn();
     const view = main.ensureView();
     const transfer = view.showResult(snapshot({ render: () => pending.promise }));
     editor.setGrammar(lumine.grammars.nullGrammar);
     pending.resolve({ element: document.createElement("div"), dispose: cleanup });
-    expect(await transfer).toBeFalse();
-    expect(cleanup).toHaveBeenCalledTimes(1);
-    expect(view.source).toBeNull();
-    expect(view.rendered).toBeNull();
+    assert.equal(await transfer, false);
+    assert.equal(cleanup.mock.callCount(), 1);
+    assert.equal(view.source, null);
+    assert.equal(view.rendered, null);
   });
 
-  it("does not open a panel or invoke a provider for None and restores the command with a grammar", async () => {
+  it("does not open a panel or invoke a provider for None and restores the command with a grammar", async (t) => {
     const grammar = editor.getGrammar();
-    const help = jasmine.createSpy("help").and.returnValue({ contents: { value: "Current help" } });
+    const mockResult = { contents: { value: "Current help" } };
+    const help = t.mock.fn(() => mockResult);
     add(help);
     editor.setGrammar(lumine.grammars.nullGrammar);
-    expect(lumine.commands.canDispatch(editorView, "documentation-view:open")).toBeFalse();
+    assert.equal(lumine.commands.canDispatch(editorView, "documentation-view:open"), false);
     await main.openAtCursor({ target: editorView });
-    expect(main.view).toBeNull();
-    expect(help).not.toHaveBeenCalled();
+    assert.equal(main.view, null);
+    assert.equal(help.mock.callCount(), 0);
     editor.setGrammar(grammar);
-    expect(lumine.commands.canDispatch(editorView, "documentation-view:open")).toBeTrue();
+    assert.equal(lumine.commands.canDispatch(editorView, "documentation-view:open"), true);
     await main.openAtCursor({ target: editorView });
-    expect(help).toHaveBeenCalledTimes(1);
-    expect(main.view.body.textContent).toContain("Current help");
+    assert.equal(help.mock.callCount(), 1);
+    assert.ok(main.view.body.textContent.includes("Current help"));
   });
 
   it("does not report a snapshot transfer as successful when Clear supersedes it", async () => {
@@ -86,62 +89,68 @@ describe("documentation panel request lifecycle", () => {
     await conditionPromise(() => view.controller !== null);
     view.clear();
     pending.resolve(document.createElement("div"));
-    expect(await transfer).toBeNull();
-    expect(view.element.hasAttribute("aria-busy")).toBe(false);
-    expect(view.source).toBeNull();
+    assert.equal(await transfer, null);
+    assert.equal(view.element.hasAttribute("aria-busy"), false);
+    assert.equal(view.source, null);
   });
 
   it("does not report an unrenderable snapshot as successfully displayed", async () => {
-    expect(await main.provideContextHelpPanel().show(snapshot({ value: "   " }))).toBeNull();
+    assert.equal(await main.provideContextHelpPanel().show(snapshot({ value: "   " })), null);
   });
 
-  it("reveals the loader immediately and keeps the latest command without taking focus", async () => {
+  it("reveals the loader immediately and keeps the latest command without taking focus", async (t) => {
     const firstHelp = deferred();
     const secondHelp = deferred();
-    const getHelp = jasmine
-      .createSpy("getHelp")
-      .and.returnValues(firstHelp.promise, secondHelp.promise);
+    const getHelp = t.mock.fn(
+      (
+        (values) => () =>
+          values.shift()
+      )([firstHelp.promise, secondHelp.promise]),
+    );
     add(getHelp);
     editorView.focus();
     const focused = document.activeElement;
     editor.setCursorBufferPosition([0, 1]);
     const first = main.openAtCursor({ target: editorView });
     const view = main.view;
-    expect(lumine.workspace.paneContainerForItem(view).isVisible()).toBeTrue();
-    expect(view.body.querySelector(".dock-loading")).not.toBeNull();
-    expect(document.activeElement).toBe(focused);
-    await conditionPromise(() => getHelp.calls.count() === 1);
+    assert.equal(lumine.workspace.paneContainerForItem(view).isVisible(), true);
+    assert.notEqual(view.body.querySelector(".dock-loading"), null);
+    assert.equal(document.activeElement, focused);
+    await conditionPromise(() => getHelp.mock.callCount() === 1);
     editor.setCursorBufferPosition([0, 8]);
     const second = main.openAtCursor({ target: editorView });
-    await conditionPromise(() => getHelp.calls.count() === 2);
+    await conditionPromise(() => getHelp.mock.callCount() === 2);
     secondHelp.resolve({ contents: { value: "latest result" } });
     await second;
     firstHelp.resolve({ contents: { value: "obsolete result" } });
     await first;
-    expect(view.body.textContent).toContain("latest result");
-    expect(view.body.querySelector(".dock-loading")).toBeNull();
-    expect(view.source.position.column).toBe(8);
-    expect(document.activeElement).toBe(focused);
+    assert.ok(view.body.textContent.includes("latest result"));
+    assert.equal(view.body.querySelector(".dock-loading"), null);
+    assert.equal(view.source.position.column, 8);
+    assert.equal(document.activeElement, focused);
   });
 
-  it("keeps the accepted documentation on screen while the same symbol refreshes", async () => {
+  it("keeps the accepted documentation on screen while the same symbol refreshes", async (t) => {
     const pending = deferred();
     add(
-      jasmine
-        .createSpy("getHelp")
-        .and.returnValues({ contents: { value: "Accepted documentation" } }, pending.promise),
+      t.mock.fn(
+        (
+          (values) => () =>
+            values.shift()
+        )([{ contents: { value: "Accepted documentation" } }, pending.promise]),
+      ),
     );
     editor.setCursorBufferPosition([0, 1]);
     await main.openAtCursor({ target: editorView });
     const view = main.view;
     const accepted = view.rendered.element;
     const refreshing = view.refresh();
-    expect(view.element.getAttribute("aria-busy")).toBe("true");
-    expect(view.body.contains(accepted)).toBeTrue();
-    expect(view.body.querySelector(".dock-loading")).toBeNull();
+    assert.equal(view.element.getAttribute("aria-busy"), "true");
+    assert.equal(view.body.contains(accepted), true);
+    assert.equal(view.body.querySelector(".dock-loading"), null);
     pending.resolve({ contents: { value: "Refreshed documentation" } });
     await refreshing;
-    expect(view.body.textContent).toContain("Refreshed documentation");
+    assert.ok(view.body.textContent.includes("Refreshed documentation"));
   });
 
   it("clears the busy state when a snapshot supersedes a pending fetch", async () => {
@@ -150,10 +159,10 @@ describe("documentation panel request lifecycle", () => {
     const view = main.ensureView();
     await main.reveal(view);
     const request = view.request(editor, [0, 1]);
-    expect(view.element.hasAttribute("aria-busy")).toBe(true);
+    assert.equal(view.element.hasAttribute("aria-busy"), true);
     await main.provideContextHelpPanel().show(snapshot({ value: "snapshot" }));
-    expect(view.element.hasAttribute("aria-busy")).toBe(false);
-    expect(view.body.textContent).toContain("snapshot");
+    assert.equal(view.element.hasAttribute("aria-busy"), false);
+    assert.ok(view.body.textContent.includes("snapshot"));
     await request;
     pending.resolve(null);
   });
@@ -167,23 +176,23 @@ describe("documentation panel request lifecycle", () => {
     const node = document.createElement("div");
     node.textContent = "retained snapshot";
     pending.resolve(node);
-    expect(await transfer).toBe(true);
-    expect(view.body.textContent).toContain("retained snapshot");
-    expect(view.sourceLabel.textContent).toContain("source changed");
+    assert.equal(await transfer, true);
+    assert.ok(view.body.textContent.includes("retained snapshot"));
+    assert.ok(view.sourceLabel.textContent.includes("source changed"));
   });
 
-  it("drops a fresh request if its source changes during rendering", async () => {
+  it("drops a fresh request if its source changes during rendering", async (t) => {
     const pending = deferred();
     add(() => ({ contents: { render: () => pending.promise } }));
     const view = main.ensureView();
-    const cleanup = jasmine.createSpy("dispose");
+    const cleanup = t.mock.fn();
     const request = view.request(editor, [0, 1]);
     await conditionPromise(() => pending.promise && main.registry.requests.size === 0);
     editor.insertText("changed");
     pending.resolve({ element: document.createElement("div"), dispose: cleanup });
     await request;
-    expect(view.source).toBeNull();
-    expect(cleanup).toHaveBeenCalledTimes(1);
+    assert.equal(view.source, null);
+    assert.equal(cleanup.mock.callCount(), 1);
   });
 
   it("returns focus to the active file while retaining help from another file", async () => {
@@ -193,9 +202,9 @@ describe("documentation panel request lifecycle", () => {
     const otherView = lumine.views.getView(other);
     await main.toggleFocus();
     await main.toggleFocus();
-    expect(lumine.workspace.getActiveTextEditor()).toBe(other);
-    expect(otherView.hasFocus()).toBe(true);
-    expect(main.view.body.textContent).toContain("original help");
+    assert.equal(lumine.workspace.getActiveTextEditor(), other);
+    assert.equal(otherView.hasFocus(), true);
+    assert.ok(main.view.body.textContent.includes("original help"));
     other.destroy();
   });
 });
