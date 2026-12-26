@@ -9,7 +9,7 @@ describe("Documentation retained-source command availability", () => {
     await lumine.packages.activatePackage("documentation-view");
     view = await lumine.workspace.open("lumine://documentation-view");
   });
-  it("tracks retained source lifetime like the Refresh button", async () => {
+  it("tracks retained source lifetime like the Refresh button", () => {
     assert.equal(lumine.commands.canDispatch(view.element, "documentation-view:refresh"), false);
     const editor = lumine.workspace.buildTextEditor();
     view.rememberSource({ editor, position: [0, 0] });

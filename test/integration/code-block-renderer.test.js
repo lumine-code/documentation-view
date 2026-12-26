@@ -32,13 +32,10 @@ describe("context-help code-block rendering", () => {
       `\`\`\`ts\n${signature}\n\`\`\`\n\nDocumentation.\n\n\`\`\`js\nconst x = 1;\n\`\`\``,
       callback,
     );
-    assert.deepEqual(
-      callback.mock.calls.map((call) => call.arguments),
-      [
-        [{ text: signature, language: "ts", scopeName: "source.ts" }],
-        [{ text: "const x = 1;", language: "js", scopeName: "source.js" }],
-      ],
-    );
+    assert.deepEqual(globalThis.callArgs(callback), [
+      [{ text: signature, language: "ts", scopeName: "source.ts" }],
+      [{ text: "const x = 1;", language: "js", scopeName: "source.js" }],
+    ]);
     assert.equal(item.querySelector("pre").textContent, signature);
     assert.ok(item.textContent.includes("Documentation."));
     assert.equal(

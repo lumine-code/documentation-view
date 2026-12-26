@@ -1,6 +1,5 @@
 const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 describe("Documentation panel render error lifetime", () => {
   let main, editor;
 
@@ -67,10 +66,9 @@ describe("Documentation panel render error lifetime", () => {
     request.reject(new Error("live provider failure"));
     assert.deepEqual(await request.showing, null);
 
-    assert.ok(
-      lumine.notifications.addWarning.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, ["Documentation could not be displayed."]),
-      ),
+    globalThis.assertCalledWith(
+      lumine.notifications.addWarning,
+      "Documentation could not be displayed.",
     );
   });
 

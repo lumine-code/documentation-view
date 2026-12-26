@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { CompositeDisposable } = require("lumine");
 
 function deferred() {
@@ -148,7 +147,7 @@ describe("context-help provider lifecycle", () => {
     });
     add({ getHelp: () => ({ contents: { value: "valid" } }) });
     assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "valid");
-    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
+    globalThis.assertCalledWith(console.error, error);
   });
 
   it("isolates a throwing grammar-scope getter without invoking that provider", async (t) => {
@@ -164,7 +163,7 @@ describe("context-help provider lifecycle", () => {
     add({ getHelp: () => ({ contents: { value: "valid" } }) });
     assert.equal((await registry.request(editor, [0, 1])).contents[0].value, "valid");
     assert.equal(getHelp.mock.callCount(), 0);
-    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
+    globalThis.assertCalledWith(console.error, error);
   });
 
   it("destroys an editor returned as the custom content root", async () => {
@@ -202,7 +201,7 @@ describe("context-help provider lifecycle", () => {
     rendered.dispose();
     assert.equal(customEditor.isDestroyed(), true);
     assert.equal(cleanup.mock.callCount(), 1);
-    assert.ok(console.error.mock.calls.some((call) => isDeepStrictEqual(call.arguments, [error])));
+    globalThis.assertCalledWith(console.error, error);
     rendered.dispose();
     assert.equal(cleanup.mock.callCount(), 1);
   });

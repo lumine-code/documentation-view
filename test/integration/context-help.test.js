@@ -89,7 +89,7 @@ describe("context-help registry", () => {
     add({ getHelp: text, getGutterHelp: row });
     const result = await service.request(editor, [0, 2], { gutter: true });
     assert.equal(text.mock.callCount(), 0);
-    assert.ok(row.mock.calls.at(-1).arguments[1] === 0);
+    assert.equal(row.mock.calls.at(-1).arguments[1], 0);
     assert.deepEqual(result.range.serialize(), [
       [0, 0],
       [0, 10],

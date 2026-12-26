@@ -56,10 +56,7 @@ describe("documentation-view", () => {
     lumine.keymaps.handleKeyboardEvent(key);
     assert.equal(key.defaultPrevented, true);
     assert.ok(body.scrollTop > 0);
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[body]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[body]]);
     assert.equal(lumine.commands.canDispatch(view.refreshButton, "core:move-down"), false);
     await lumine.commands.dispatch(view.refreshButton, "core:move-down");
     assert.equal(reveal.mock.callCount(), 1);
