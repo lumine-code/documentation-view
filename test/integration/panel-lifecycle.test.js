@@ -2,14 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((callback) => {
-    resolve = callback;
-  });
-  return { promise, resolve };
-}
-
 describe("documentation panel request lifecycle", () => {
   let main, editor, editorView, disposables;
   beforeEach(async () => {
@@ -51,7 +43,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("discards and disposes a late snapshot render after None is selected", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const cleanup = t.mock.fn();
     const view = main.ensureView();
     const transfer = view.showResult(snapshot({ render: () => pending.promise }));
@@ -81,7 +73,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("does not report a snapshot transfer as successful when Clear supersedes it", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const view = main.ensureView();
     await main.reveal(view);
     const result = snapshot({ render: () => pending.promise });
@@ -99,8 +91,8 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("reveals the loader immediately and keeps the latest command without taking focus", async (t) => {
-    const firstHelp = deferred();
-    const secondHelp = deferred();
+    const firstHelp = Promise.withResolvers();
+    const secondHelp = Promise.withResolvers();
     const getHelp = t.mock.fn(
       globalThis.mockResult.sequence([firstHelp.promise, secondHelp.promise]),
     );
@@ -128,7 +120,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("keeps the accepted documentation on screen while the same symbol refreshes", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add(
       t.mock.fn(
         globalThis.mockResult.sequence([
@@ -151,7 +143,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("keeps the old answer inert until the next document is ready to replace it", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const dispose = t.mock.fn();
     const button = document.createElement("button");
     button.textContent = "First document";
@@ -199,7 +191,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("restores the same accepted node when an edit cancels a stale-source refresh", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add(() => pending.promise);
     const view = main.ensureView();
     await view.showResult(snapshot({ kind: "plaintext", value: "Retained" }));
@@ -218,7 +210,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("clears the busy state when a snapshot supersedes a pending fetch", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add(() => pending.promise);
     const view = main.ensureView();
     await main.reveal(view);
@@ -232,7 +224,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("marks a source change while a transferred snapshot is rendering", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const view = main.ensureView();
     await main.reveal(view);
     const transfer = view.showResult(snapshot({ render: () => pending.promise }));
@@ -246,7 +238,7 @@ describe("documentation panel request lifecycle", () => {
   });
 
   it("drops a fresh request if its source changes during rendering", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add(() => ({ contents: { render: () => pending.promise } }));
     const view = main.ensureView();
     const cleanup = t.mock.fn();

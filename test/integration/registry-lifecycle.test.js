@@ -2,14 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((complete) => {
-    resolve = complete;
-  });
-  return { promise, resolve };
-}
-
 describe("context-help provider lifecycle", () => {
   let main, registry, editor, disposables, customEditors;
 
@@ -64,7 +56,7 @@ describe("context-help provider lifecycle", () => {
   });
 
   it("excludes an old reply when the same provider object is registered again", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const provider = { getHelp: () => pending.promise };
     const originalEdge = add(provider);
     const request = registry.request(editor, [0, 1]);
@@ -76,7 +68,7 @@ describe("context-help provider lifecycle", () => {
   });
 
   it("does not call a provider removed while an earlier provider is pending", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add({ priority: 1, getHelp: () => pending.promise });
     const mockResult = { contents: { value: "removed" } };
     const removed = t.mock.fn(() => mockResult);
@@ -92,8 +84,8 @@ describe("context-help provider lifecycle", () => {
   });
 
   it("drops an earlier answer whose provider disappears before aggregation finishes", async () => {
-    const started = deferred();
-    const pending = deferred();
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
     const earlyEdge = add({
       priority: 1,
       getHelp: () => ({ contents: { value: "early" } }),

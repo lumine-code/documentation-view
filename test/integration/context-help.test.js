@@ -2,14 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
-const deferred = () => {
-  let resolve;
-  const promise = new Promise((callback) => {
-    resolve = callback;
-  });
-  return { promise, resolve };
-};
-
 describe("context-help registry", () => {
   let main, service, editor, disposables;
   beforeEach(async () => {
@@ -127,7 +119,7 @@ describe("context-help registry", () => {
   });
 
   it("drops a provider that disappears while its answer is pending", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const edge = main.consumeContextHelp({ getHelp: () => pending.promise });
     const request = service.request(editor, [0, 1]);
     edge.dispose();
@@ -140,7 +132,7 @@ describe("context-help registry", () => {
     const signals = [];
     add({
       getHelp: (_editor, _position, { signal }) => {
-        const entry = deferred();
+        const entry = Promise.withResolvers();
         pending.push(entry);
         signals.push(signal);
         return entry.promise;
@@ -159,7 +151,7 @@ describe("context-help registry", () => {
   });
 
   it("invalidates pending answers when source text changes", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add({ getHelp: () => pending.promise });
     const request = service.request(editor, [0, 1]);
     editor.insertText("changed");
@@ -168,7 +160,7 @@ describe("context-help registry", () => {
   });
 
   it("invalidates the old facade after package deactivation and reactivation", async () => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     add({ getHelp: () => pending.promise });
     const request = service.request(editor, [0, 1]);
     lumine.packages.deactivatePackage("documentation-view");
@@ -230,7 +222,7 @@ describe("context-help registry", () => {
   });
 
   it("cleans a custom rendering that finishes after cancellation", async (t) => {
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const cleanup = t.mock.fn();
     const controller = new AbortController();
     const render = service.render(
