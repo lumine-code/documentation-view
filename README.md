@@ -11,6 +11,7 @@ Request help at the cursor or open an existing hover answer in the panel. The pa
 - **Hover handoff**: opens the exact answer displayed by a hover tooltip without requesting it again.
 - **Source context**: identifies the file and buffer position the answer describes.
 - **Combined providers**: shows every matching provider's content in priority order.
+- **Equations**: renders TeX in Markdown help locally with MathJax, including in hover tooltips.
 - **Independent rendering**: renders markdown, plain text, and interactive provider content separately for each surface.
 
 ![Keep the function signature and its documentation beside the source.](.github/demo.png)

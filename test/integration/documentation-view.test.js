@@ -35,6 +35,28 @@ describe("documentation-view", () => {
     assert.equal(editorView.hasFocus(), true);
   });
 
+  it("copies the TeX in a selection containing both prose and SVG", async (t) => {
+    const highlighting = t.mock.method(lumine.tools.markdown, "applySyntaxHighlighting");
+    add(() => ({ contents: { value: "Before $x^2$ after" } }));
+    await main.openAtCursor({ target: editorView });
+    const body = main.view.body;
+    assert.ok(body.querySelector(".lumine-math-inline svg path"));
+    assert.equal(highlighting.mock.callCount(), 0);
+    const selection = body.ownerDocument.defaultView.getSelection();
+    const range = body.ownerDocument.createRange();
+    range.selectNodeContents(body.querySelector("p"));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try {
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
+      await lumine.commands.dispatch(body, "core:copy");
+      assert.equal(copy.mock.callCount(), 1);
+      assert.equal(copy.mock.calls[0].arguments[0], "Before $x^2$ after");
+    } finally {
+      selection.removeAllRanges();
+    }
+  });
+
   it("scrolls readonly help without treating refreshes or toolbar controls as navigation", async (t) => {
     add(() => ({ contents: { value: "Keyboard-readable documentation" } }));
     await main.openAtCursor({ target: editorView });

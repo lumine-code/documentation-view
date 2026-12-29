@@ -75,7 +75,9 @@ type ContextHelpElement = HTMLElement | { element: HTMLElement; dispose(): void 
 
 Custom content supplies a `render()` factory rather than a prebuilt element. Each invocation must create a fresh element so a tooltip and a dock panel can show the same answer independently. Return `{ element, dispose }` when your view owns subscriptions, embedded editors, or other resources. The factory may return a promise, or `null` to omit that section. Close over the answer's data, rather than performing a new request in `render()`.
 
-`renderCodeBlock()` customizes a markdown fence. It receives the original text without the final fence newline, its language identifier, and the resolved grammar scope (`text.plain` when unknown). Return a fresh element with no resources that require disposal, or `null` for the normal embedded editor. Throwing or rejecting falls back to the normal renderer. Plain-text answers never invoke it.
+Markdown help supports inline TeX such as `$x^2$`, standalone `$$` blocks and fenced `math` blocks. The tooltip and panel use Lumine's local MathJax renderer. Each provider section has independent macros. Use ordinary code spans or `kind: "plaintext"` to show literal delimiters.
+
+`renderCodeBlock()` customizes a Markdown fence other than a rendered `math` block. It receives the original text without the final fence newline, its language identifier, and the resolved grammar scope (`text.plain` when unknown). Return a fresh element with no resources that require disposal, or `null` for the normal embedded editor. Throwing or rejecting falls back to the normal renderer. Plain-text answers never invoke it.
 
 ## Minimal example
 
