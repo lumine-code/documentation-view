@@ -123,6 +123,43 @@ describe("documentation-view", () => {
     other.destroy();
   });
 
+  it("marks the retained answer stale once per source, even while the dock is hidden", async (t) => {
+    add(() => ({ contents: { value: "retained" } }));
+    await main.openAtCursor({ target: editorView });
+    const view = main.view;
+    const dock = lumine.workspace.paneContainerForItem(view);
+    dock.hide();
+    const update = t.mock.method(view, "updateHeader");
+    for (const letter of "editing") await editor.insertText(letter);
+    assert.equal(update.mock.callCount(), 1);
+    assert.ok(view.sourceLabel.textContent.endsWith("source changed"));
+    dock.show();
+    await view.refresh();
+    assert.equal(view.stale, false);
+    update.mock.resetCalls();
+    for (const letter of "again") await editor.insertText(letter);
+    assert.equal(update.mock.callCount(), 1);
+    assert.equal(view.stale, true);
+  });
+
+  it("retains scroll on refresh and starts a different symbol at the top", async () => {
+    add((_editor, position) => ({
+      contents: { value: `Symbol at ${position.column}\n\n` + "Paragraph\n\n".repeat(80) },
+    }));
+    await main.openAtCursor({ target: editorView });
+    const view = main.view;
+    view.body.style.maxHeight = "120px";
+    view.body.scrollTop = 500;
+    const initial = view.body.scrollTop;
+    assert.ok(initial > 0);
+    await view.refresh();
+    assert.equal(view.body.scrollTop, initial);
+    editor.setCursorBufferPosition([0, 8]);
+    await main.openAtCursor({ target: editorView });
+    assert.ok(view.body.textContent.includes("Symbol at 8"));
+    assert.equal(view.body.scrollTop, 0);
+  });
+
   it("refreshes the retained source position rather than the current cursor", async () => {
     const positions = [];
     add((_editor, position) => {
