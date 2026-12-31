@@ -90,6 +90,24 @@ describe("documentation panel request lifecycle", () => {
     assert.equal(await main.provideContextHelpPanel().show(snapshot({ value: "   " })), null);
   });
 
+  it("respects Clear during interruption of the previous document's scroll", async (t) => {
+    const view = main.ensureView();
+    const first = t.mock.fn();
+    const second = t.mock.fn();
+    const answer = (column, dispose) => ({
+      ...snapshot({ render: () => ({ element: document.createElement("div"), dispose }) }),
+      position: [0, column],
+    });
+    assert.equal(await view.showResult(answer(1, first)), true);
+    t.mock.method(view.navigation, "interrupt", () => view.clear());
+    assert.equal(await view.showResult(answer(8, second)), false);
+    assert.equal(view.source, null);
+    assert.equal(view.rendered, null);
+    assert.ok(view.body.classList.contains("panel-empty-state"));
+    assert.equal(first.mock.callCount(), 1);
+    assert.equal(second.mock.callCount(), 1);
+  });
+
   it("reveals the loader immediately and keeps the latest command without taking focus", async (t) => {
     const firstHelp = Promise.withResolvers();
     const secondHelp = Promise.withResolvers();

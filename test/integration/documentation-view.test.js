@@ -160,6 +160,55 @@ describe("documentation-view", () => {
     assert.equal(view.body.scrollTop, 0);
   });
 
+  for (const same of [true, false]) {
+    it(`${same ? "preserves" : "resets"} both offsets when a ${same ? "refresh" : "new symbol"} lands behind another dock tab`, async (t) => {
+      const workspace = lumine.workspace.getElement();
+      const previousStyle = workspace.style.cssText;
+      workspace.style.cssText = "position:fixed;inset:0;width:900px;height:520px";
+      t.after(() => (workspace.style.cssText = previousStyle));
+      const content = (name) => {
+        const element = document.createElement("div");
+        element.style.cssText = "width:1800px;height:4000px";
+        element.textContent = name;
+        return element;
+      };
+      const panel = main.provideContextHelpPanel();
+      const present = (column, render) =>
+        panel.show({ editor, position: [0, column], contents: [{ render }] });
+      const view = await present(1, () => content("first"));
+      const { body } = view;
+      const pane = lumine.workspace.paneForItem(view);
+      const other = document.createElement("div");
+      other.getTitle = () => "Other";
+      other.getAllowedLocations = () => ["right"];
+      pane.addItem(other);
+      t.after(() => pane.destroyItem(other, true));
+      const position = () => [body.scrollLeft, body.scrollTop];
+      await waitForFrames(() => body.clientHeight > 0 && body.clientWidth > 0);
+      body.scrollTo({ left: 80, top: 705, behavior: "instant" });
+      assert.deepEqual(position(), [80, 705]);
+      const started = Promise.withResolvers();
+      const ready = Promise.withResolvers();
+      const pending = present(same ? 1 : 8, () => {
+        started.resolve();
+        return ready.promise;
+      });
+      await started.promise;
+      pane.activateItem(other);
+      assert.equal(body.clientHeight, 0);
+      ready.resolve(content("second"));
+      assert.ok((await pending) === view);
+      assert.ok(pane.getActiveItem() === other, "the reply must not reopen its tab");
+      pane.activateItem(view);
+      assert.equal(body.textContent, "second");
+      assert.deepEqual(position(), same ? [80, 705] : [0, 0]);
+      body.scrollTop = 137;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      assert.equal(body.scrollTop, 137, "a later user scroll wins");
+    });
+  }
+
   it("refreshes the retained source position rather than the current cursor", async () => {
     const positions = [];
     add((_editor, position) => {
