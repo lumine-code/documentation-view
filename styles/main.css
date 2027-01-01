@@ -25,6 +25,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Match the host for independent scrolling without painting a translucent layer twice. */
+  background-color: rgb(
+    from var(--context-help-background-color, var(--tool-panel-background-color)) r g b /
+      round(down, alpha, 1)
+  );
   user-select: text;
 }
 .documentation-view-body > .dock-loading {
